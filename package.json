@@ -1,0 +1,43 @@
+{
+  "name": "does-it-fly",
+  "version": "0.1.0",
+  "description": "macOS desktop utility for estimating whether music files will hold up on larger sound systems.",
+  "main": "src/main.js",
+  "type": "module",
+  "scripts": {
+    "check": "node --check src/main.js && node --check src/preload.cjs && node --check src/quality.js && node --check src/usb-test.js && node --check src/renderer.js",
+    "start": "electron .",
+    "package:mac": "electron-builder --mac --dir",
+    "dist:mac": "electron-builder --mac"
+  },
+  "keywords": [
+    "dj",
+    "audio",
+    "macos",
+    "electron"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "music-metadata": "^10.9.0"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.doesitfly.app",
+    "productName": "Does It Fly",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    }
+  }
+}

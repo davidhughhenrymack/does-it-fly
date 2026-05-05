@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Does It Fly</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">DJ file quality triage</p>
+          <h1>Does It Fly?</h1>
+          <p class="lede">
+            Point this at a crate or downloads folder and get a practical read on
+            which tracks are fine for a tiny rave, a club rig, or a festival PA.
+            Then test whether the USB drive itself behaves like something you
+            would trust in a CDJ.
+          </p>
+        </div>
+      </section>
+
+      <section class="mode-tabs" aria-label="App mode">
+        <button id="quality-tab" class="tab active" data-mode="quality">Track Quality</button>
+        <button id="usb-tab" class="tab" data-mode="usb">USB / CDJ Speed Test</button>
+      </section>
+
+      <section id="quality-mode" class="mode-panel active">
+        <div class="actions mode-actions">
+          <button id="choose-folder" class="primary">Choose Music Folder</button>
+          <button id="export-csv" disabled>Export CSV</button>
+          <button id="export-json" disabled>Export JSON</button>
+        </div>
+
+        <section class="status-panel">
+          <div>
+            <span class="label">Folder</span>
+            <strong id="folder-label">No folder selected</strong>
+          </div>
+          <div>
+            <span class="label">Tracks</span>
+            <strong id="track-count">0</strong>
+          </div>
+          <div>
+            <span class="label">Average</span>
+            <strong id="average-score">-</strong>
+          </div>
+          <div>
+            <span class="label">Status</span>
+            <strong id="status-label">Ready</strong>
+          </div>
+        </section>
+
+        <section id="summary" class="summary"></section>
+
+        <section class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Track</th>
+                <th>Score</th>
+                <th>System</th>
+                <th>Format</th>
+                <th>Rate</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="results">
+              <tr class="empty">
+                <td colspan="6">Choose a folder to analyze your music files.</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="explain">
+          <h2>How the first-pass score works</h2>
+          <p>
+            This version uses metadata signals: codec, lossless/lossy status,
+            bitrate, sample rate, bit depth, and channel count. It is a fast crate
+            triage tool, not a mastering engineer. A waveform/loudness/spectrum
+            pass can come next for detecting clipped masters, fake 320s, and weak
+            low-end.
+          </p>
+        </section>
+      </section>
+
+      <section id="usb-mode" class="mode-panel">
+        <div class="actions mode-actions">
+          <button id="choose-usb-folder" class="primary">Choose USB / Music Folder</button>
+          <button id="pause-usb-test" disabled>Pause</button>
+          <button id="stop-usb-test" disabled>Stop Early</button>
+        </div>
+
+        <section class="status-panel usb-status">
+          <div>
+            <span class="label">Drive / Folder</span>
+            <strong id="usb-folder-label">No folder selected</strong>
+          </div>
+          <div>
+            <span class="label">Files Read</span>
+            <strong id="usb-samples">0 / 0</strong>
+          </div>
+          <div>
+            <span class="label">P95 Load</span>
+            <strong id="usb-p95">-</strong>
+          </div>
+          <div>
+            <span class="label">Health</span>
+            <strong id="usb-health">Ready</strong>
+          </div>
+        </section>
+
+        <section class="test-card">
+          <div class="progress-header">
+            <span id="usb-status">Ready to simulate CDJ file loads.</span>
+            <strong id="usb-progress-label">0%</strong>
+          </div>
+          <div class="progress-bar" aria-label="USB test progress">
+            <div id="usb-progress-fill"></div>
+          </div>
+          <p id="usb-health-detail" class="test-detail">
+            The test randomly samples audio files from the selected folder and
+            reads each entire file from disk, one at a time, to approximate how a
+            CDJ experiences loading tracks from a USB stick.
+          </p>
+        </section>
+
+        <section class="graph-card">
+          <div class="graph-header">
+            <div>
+              <h2>Read Time Distribution</h2>
+              <p>Each sample is the time to read one complete audio file.</p>
+            </div>
+            <div class="graph-stats">
+              <span>Median <strong id="usb-median">-</strong></span>
+              <span>Slowest <strong id="usb-max">-</strong></span>
+              <span>Min Speed <strong id="usb-min-speed">-</strong></span>
+            </div>
+          </div>
+          <canvas id="usb-histogram" width="1100" height="320"></canvas>
+        </section>
+
+        <section class="table-section">
+          <div class="section-header">
+            <div>
+              <h2>Most Recent Reads</h2>
+              <p>Latest 10 completed full-file reads.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sample</th>
+                  <th>Read Time</th>
+                  <th>Speed</th>
+                  <th>Size</th>
+                </tr>
+              </thead>
+              <tbody id="usb-results">
+                <tr class="empty">
+                  <td colspan="4">Choose a USB folder to start testing.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="table-section">
+          <div class="section-header">
+            <div>
+              <h2>Slow Reads</h2>
+              <p>Any full-file read over 2 seconds. Page size: 30.</p>
+            </div>
+            <div class="pager">
+              <button id="slow-prev" disabled>Previous</button>
+              <span id="slow-page-label">Page 0 / 0</span>
+              <button id="slow-next" disabled>Next</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Slow Read</th>
+                <th>Read Time</th>
+                <th>Speed</th>
+                <th>Size</th>
+              </tr>
+            </thead>
+            <tbody id="slow-results">
+              <tr class="empty">
+                <td colspan="4">No slow reads over 2 seconds yet.</td>
+              </tr>
+            </tbody>
+          </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script src="./renderer.js"></script>
+  </body>
+</html>
