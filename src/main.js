@@ -14,6 +14,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 680,
     title: "Does It Fly",
+    icon: path.join(__dirname, "..", "build", "icon.icns"),
     backgroundColor: "#101014",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),

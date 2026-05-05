@@ -28,8 +28,10 @@
   "build": {
     "appId": "com.doesitfly.app",
     "productName": "Does It Fly",
+    "icon": "build/icon.icns",
     "files": [
       "src/**/*",
+      "build/icon.icns",
       "package.json"
     ],
     "mac": {
