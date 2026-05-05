@@ -151,8 +151,8 @@ window.doesItFly.onUsbTestEvent((channel, payload) => {
     usbSamples.textContent = `0 / ${payload.totalFiles}`;
     usbResults.innerHTML =
       payload.totalFiles === 0
-        ? `<tr class="empty"><td colspan="4">No supported audio files found.</td></tr>`
-        : `<tr class="empty"><td colspan="4">Reading the first file...</td></tr>`;
+        ? `<tr class="empty"><td colspan="6">No supported audio files found.</td></tr>`
+        : `<tr class="empty"><td colspan="6">Reading the first file...</td></tr>`;
     if (payload.totalFiles === 0) {
       finishUsbControls();
     }
@@ -204,7 +204,7 @@ async function startUsbTest(folderPath) {
   usbProgressLabel.textContent = "0%";
   usbProgressFill.style.width = "0%";
   usbHealthDetail.textContent = "Scanning for supported audio files...";
-  usbResults.innerHTML = `<tr class="empty"><td colspan="4">Scanning files...</td></tr>`;
+  usbResults.innerHTML = `<tr class="empty"><td colspan="6">Scanning files...</td></tr>`;
   renderSlowReads();
   drawHistogram([]);
   setUsbControls(true);
@@ -287,7 +287,7 @@ function renderRecentReads() {
   const recentSamples = usbSamplesData.slice(-RECENT_READ_LIMIT).toReversed();
 
   if (recentSamples.length === 0) {
-    usbResults.innerHTML = `<tr class="empty"><td colspan="4">No files read yet.</td></tr>`;
+    usbResults.innerHTML = `<tr class="empty"><td colspan="6">No files read yet.</td></tr>`;
     return;
   }
 
@@ -302,7 +302,7 @@ function renderSlowReads() {
   slowNextButton.disabled = slowReadPage === 0 || slowReadPage >= totalPages;
 
   if (slowReadsData.length === 0) {
-    slowResults.innerHTML = `<tr class="empty"><td colspan="4">No slow reads over 2 seconds yet.</td></tr>`;
+    slowResults.innerHTML = `<tr class="empty"><td colspan="6">No slow reads over 2 seconds yet.</td></tr>`;
     return;
   }
 
@@ -319,6 +319,8 @@ function renderReadRow(sample) {
         <div class="track-meta">${escapeHtml(sample.filePath)}</div>
       </td>
       <td>${formatMs(sample.readMs)}</td>
+      <td>${formatDuration(sample.durationSeconds)}</td>
+      <td>${formatLoadRatio(sample.loadSecondsPerAudioHour)}</td>
       <td>${formatSpeed(sample.throughputMbps)}</td>
       <td>${formatMb(sample.sizeMb)}</td>
     </tr>
@@ -521,6 +523,31 @@ function formatMs(value) {
   }
 
   return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`;
+}
+
+function formatDuration(value) {
+  if (!Number.isFinite(value)) {
+    return "unknown";
+  }
+
+  const totalSeconds = Math.round(value);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatLoadRatio(value) {
+  if (!Number.isFinite(value)) {
+    return "unknown";
+  }
+
+  return `${value.toFixed(value >= 10 ? 1 : 2)} s/hr`;
 }
 
 function formatSpeed(value) {

@@ -153,13 +153,15 @@
                 <tr>
                   <th>Sample</th>
                   <th>Read Time</th>
+                  <th>Track Length</th>
+                  <th>Load / Hour</th>
                   <th>Speed</th>
                   <th>Size</th>
                 </tr>
               </thead>
               <tbody id="usb-results">
                 <tr class="empty">
-                  <td colspan="4">Choose a USB folder to start testing.</td>
+                  <td colspan="6">Choose a USB folder to start testing.</td>
                 </tr>
               </tbody>
             </table>
@@ -170,7 +172,7 @@
           <div class="section-header">
             <div>
               <h2>Slow Reads</h2>
-              <p>Any full-file read over 2 seconds. Page size: 30.</p>
+              <p>Raw reads over 2 seconds. Health uses the load/hour ratio so long WAVs are judged fairly. Page size: 30.</p>
             </div>
             <div class="pager">
               <button id="slow-prev" disabled>Previous</button>
@@ -184,13 +186,15 @@
               <tr>
                 <th>Slow Read</th>
                 <th>Read Time</th>
+                <th>Track Length</th>
+                <th>Load / Hour</th>
                 <th>Speed</th>
                 <th>Size</th>
               </tr>
             </thead>
             <tbody id="slow-results">
               <tr class="empty">
-                <td colspan="4">No slow reads over 2 seconds yet.</td>
+                <td colspan="6">No slow reads over 2 seconds yet.</td>
               </tr>
             </tbody>
           </table>

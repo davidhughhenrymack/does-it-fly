@@ -3,6 +3,7 @@ import fsp from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { parseFile } from "music-metadata";
 
 const AUDIO_EXTENSIONS = new Set([
   ".aac",
@@ -21,6 +22,10 @@ const AUDIO_EXTENSIONS = new Set([
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MIN_RELIABLE_SAMPLES = 12;
+const HEALTHY_LOAD_SECONDS_PER_AUDIO_HOUR = 4;
+const WATCH_LOAD_SECONDS_PER_AUDIO_HOUR = 8;
+const MIN_HEALTHY_READ_BUDGET_MS = 1000;
+const MIN_WATCH_READ_BUDGET_MS = 2000;
 
 export class UsbReadTestRunner {
   #tests = new Map();
@@ -171,25 +176,43 @@ async function measureFullFileRead(filePath) {
 
   const readMs = performance.now() - startedAt;
   const sizeMb = bytesRead / (1024 * 1024);
+  const durationSeconds = await readDurationSeconds(filePath);
+  const ratio = ratioFor({ readMs, durationSeconds });
 
   return {
     filePath,
     fileName: path.basename(filePath),
     sizeBytes: stat.size,
     sizeMb,
+    durationSeconds,
     readMs,
-    throughputMbps: readMs > 0 ? sizeMb / (readMs / 1000) : 0
+    throughputMbps: readMs > 0 ? sizeMb / (readMs / 1000) : 0,
+    ...ratio
   };
 }
 
 function summarize(samples, completed, total) {
   const readTimes = samples.map((sample) => sample.readMs).sort((a, b) => a - b);
   const throughputs = samples.map((sample) => sample.throughputMbps).sort((a, b) => a - b);
+  const ratioValues = samples
+    .map((sample) => sample.loadSecondsPerAudioHour)
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
   const p95Ms = percentile(readTimes, 0.95);
   const medianMs = percentile(readTimes, 0.5);
   const minThroughputMbps = throughputs[0] ?? 0;
-  const slowReads = samples.filter((sample) => sample.readMs >= 1800).length;
-  const health = healthFor({ samples: samples.length, p95Ms, minThroughputMbps, slowReads });
+  const slowReads = samples.filter((sample) => sample.readMs >= 2000).length;
+  const overHealthyBudget = samples.filter((sample) => sample.overHealthyBudget).length;
+  const overWatchBudget = samples.filter((sample) => sample.overWatchBudget).length;
+  const p95LoadSecondsPerAudioHour = percentile(ratioValues, 0.95);
+  const health = healthFor({
+    samples: samples.length,
+    ratioSamples: ratioValues.length,
+    p95LoadSecondsPerAudioHour,
+    minThroughputMbps,
+    overHealthyBudget,
+    overWatchBudget
+  });
 
   return {
     completed,
@@ -199,14 +222,24 @@ function summarize(samples, completed, total) {
     averageReadMs: average(readTimes),
     medianReadMs: medianMs,
     p95ReadMs: p95Ms,
+    p95LoadSecondsPerAudioHour,
     minThroughputMbps,
     maxReadMs: readTimes.at(-1) ?? 0,
     slowReads,
+    overHealthyBudget,
+    overWatchBudget,
     health
   };
 }
 
-function healthFor({ samples, p95Ms, minThroughputMbps, slowReads }) {
+function healthFor({
+  samples,
+  ratioSamples,
+  p95LoadSecondsPerAudioHour,
+  minThroughputMbps,
+  overHealthyBudget,
+  overWatchBudget
+}) {
   if (samples === 0) {
     return {
       label: "Waiting for samples",
@@ -219,31 +252,98 @@ function healthFor({ samples, p95Ms, minThroughputMbps, slowReads }) {
     return {
       label: "Warming up",
       level: "unknown",
-      detail: `Read ${samples} file${samples === 1 ? "" : "s"}; keep going for a more reliable distribution.`
+      detail: `Read ${samples} file${samples === 1 ? "" : "s"}; keep going for a more reliable distribution. Health now accounts for track length, so a long WAV is judged by load time per hour of audio rather than raw seconds alone.`
     };
   }
 
-  if (p95Ms <= 700 && minThroughputMbps >= 18 && slowReads === 0) {
+  if (ratioSamples === 0) {
+    return {
+      label: "Duration unavailable",
+      level: "unknown",
+      detail: "The test could read files, but could not determine enough track durations to compare load time against audio length."
+    };
+  }
+
+  if (
+    p95LoadSecondsPerAudioHour <= HEALTHY_LOAD_SECONDS_PER_AUDIO_HOUR &&
+    minThroughputMbps >= 18 &&
+    overHealthyBudget === 0
+  ) {
     return {
       label: "CDJ ready",
       level: "great",
-      detail: "Reads are consistently quick for loading full audio files."
+      detail: `Reads are consistently quick for loading full audio files. The slowest tail is about ${formatSeconds(p95LoadSecondsPerAudioHour)} of load time per hour of audio, at or under the ${HEALTHY_LOAD_SECONDS_PER_AUDIO_HOUR}s/hour target.`
     };
   }
 
-  if (p95Ms <= 1400 && minThroughputMbps >= 8) {
+  if (
+    p95LoadSecondsPerAudioHour <= WATCH_LOAD_SECONDS_PER_AUDIO_HOUR &&
+    minThroughputMbps >= 8 &&
+    overWatchBudget <= Math.max(1, Math.floor(samples * 0.1))
+  ) {
     return {
       label: "Usable, watch it",
       level: "ok",
-      detail: "Most reads are fine, but there is enough drag to keep testing before a serious gig."
+      detail: `Most reads are acceptable for their track length, but the tail is around ${formatSeconds(p95LoadSecondsPerAudioHour)} of load time per hour of audio. Keep testing before a serious gig, especially if this USB has lots of folders or very large WAVs.`
     };
   }
 
   return {
     label: "Replace or reformat",
     level: "bad",
-    detail: "Slow tail latency suggests this drive may hang while browsing or loading on CDJs."
+    detail: `This does not mean every read over 2 seconds is bad. A very long WAV can reasonably take a few seconds; for example, roughly 4 seconds to load 1 hour of audio is within target. This result means the drive is slow after normalizing for track length: the p95 sample is about ${formatSeconds(p95LoadSecondsPerAudioHour)} of load time per hour of audio, with ${overWatchBudget} file${overWatchBudget === 1 ? "" : "s"} beyond the watch budget. That pattern points to tail latency from a tired USB stick, fragmented or awkward filesystem layout, a weak controller, or media errors. On CDJs it may show up as sluggish browsing, long loading waits, or unreliable behavior under set pressure. Back up the music, reformat the drive, copy the library fresh, and retest; if the ratio is still high, replace the stick.`
   };
+}
+
+async function readDurationSeconds(filePath) {
+  try {
+    const metadata = await parseFile(filePath, {
+      duration: true,
+      skipCovers: true,
+      skipPostHeaders: true
+    });
+
+    return Number.isFinite(metadata.format.duration) ? metadata.format.duration : null;
+  } catch {
+    return null;
+  }
+}
+
+function ratioFor({ readMs, durationSeconds }) {
+  if (!durationSeconds || durationSeconds <= 0) {
+    return {
+      healthyReadBudgetMs: null,
+      watchReadBudgetMs: null,
+      loadSecondsPerAudioHour: null,
+      overHealthyBudget: false,
+      overWatchBudget: false
+    };
+  }
+
+  const healthyReadBudgetMs = Math.max(
+    MIN_HEALTHY_READ_BUDGET_MS,
+    durationSeconds * (HEALTHY_LOAD_SECONDS_PER_AUDIO_HOUR / 3600) * 1000
+  );
+  const watchReadBudgetMs = Math.max(
+    MIN_WATCH_READ_BUDGET_MS,
+    durationSeconds * (WATCH_LOAD_SECONDS_PER_AUDIO_HOUR / 3600) * 1000
+  );
+
+  return {
+    healthyReadBudgetMs,
+    watchReadBudgetMs,
+    loadSecondsPerAudioHour: (readMs / 1000 / durationSeconds) * 3600,
+    overHealthyBudget: readMs > healthyReadBudgetMs,
+    overWatchBudget: readMs > watchReadBudgetMs
+  };
+}
+
+function formatSeconds(value) {
+  if (!Number.isFinite(value)) {
+    return "unknown";
+  }
+
+  return `${value.toFixed(value >= 10 ? 1 : 2)}s`;
 }
 
 function percentile(sortedValues, percentileValue) {
